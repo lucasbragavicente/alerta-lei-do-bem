@@ -118,8 +118,9 @@ def send_email(subject: str, body: str) -> None:
     host = os.environ.get("SMTP_HOST") or "smtp.gmail.com"
     port = int(os.environ.get("SMTP_PORT") or "465")
     # Aceita os nomes de secrets antigos do repositório (GMAIL_*) ou os novos (SMTP_*)
-    user = os.environ.get("GMAIL_ADDRESS") or os.environ["SMTP_USER"]
-    password = os.environ.get("GMAIL_APP_PASSWORD") or os.environ["SMTP_PASSWORD"]
+    user = (os.environ.get("GMAIL_ADDRESS") or os.environ["SMTP_USER"]).strip()
+    # Senha de app do Google: remove espaços e quebras de linha coladas por engano
+    password = "".join((os.environ.get("GMAIL_APP_PASSWORD") or os.environ["SMTP_PASSWORD"]).split())
     to_raw = os.environ.get("RECIPIENT_EMAILS") or os.environ["EMAIL_TO"]
     to = [x.strip() for x in to_raw.split(",") if x.strip()]
 
@@ -128,9 +129,18 @@ def send_email(subject: str, body: str) -> None:
     msg["From"] = user
     msg["To"] = ", ".join(to)
 
-    with smtplib.SMTP_SSL(host, port, timeout=30) as s:
-        s.login(user, password)
-        s.sendmail(user, to, msg.as_string())
+    print(f"[info] enviando via {host}:{port} como {user[:3]}***; senha com {len(password)} caracteres")
+    try:
+        with smtplib.SMTP_SSL(host, port, timeout=30) as s:
+            s.login(user, password)
+            s.sendmail(user, to, msg.as_string())
+    except (smtplib.SMTPAuthenticationError, smtplib.SMTPServerDisconnected) as e:
+        raise SystemExit(
+            f"[erro] o Gmail recusou o login ({e}).\n"
+            "Confira: GMAIL_ADDRESS é o Gmail completo; GMAIL_APP_PASSWORD é uma senha de APP "
+            "(16 letras, criada em https://myaccount.google.com/apppasswords), não a senha normal; "
+            "a conta tem verificação em 2 etapas ativa."
+        ) from e
     print(f"[ok] e-mail enviado para {to}")
 
 
